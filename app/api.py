@@ -128,11 +128,16 @@ def popular():
 
 @api.get("/search")
 def search():
-    ds = request.args.get("dataset", "movielens")
+    ds = request.args.get("dataset", "all")
     q = request.args.get("q", "")
     k = min(120, int(request.args.get("k", 48)))
+    if ds in ("all", "", None):
+        payload = R.search_grouped(q, k)
+        payload["dataset"] = "all"
+        return jsonify(payload)
     items = R.search_items(ds, q, k)
-    return jsonify({"query": q, "dataset": ds, "total": len(items), "items": items})
+    return jsonify({"query": q, "dataset": ds, "total": len(items),
+                    "counts": {ds: len(items)}, "groups": {ds: items}, "items": items})
 
 
 @api.get("/similar/<int:item_id>")

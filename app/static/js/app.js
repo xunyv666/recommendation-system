@@ -45,14 +45,16 @@
     return m ? m[0].toUpperCase() : t.slice(0, 1);
   }
   function stars(v) {
-    const n = Math.round((Number(v) || 0) / 2);
-    return "★".repeat(Math.max(0, Math.min(5, n))) + "☆".repeat(Math.max(0, 5 - n));
+    // 两个数据集的评分都是 5 分制，直接取整即可
+    const n = Math.max(0, Math.min(5, Math.round(Number(v) || 0)));
+    return "★".repeat(n) + "☆".repeat(5 - n);
   }
 
   /* ---------------- 卡片 ---------------- */
   function card(item, opts = {}) {
     const a = el("a", "card");
-    a.href = `/item/${item.id}?dataset=${DS}`;
+    const dsOf = opts.dataset || item.dataset || DS;
+    a.href = `/item/${item.id}?dataset=${dsOf}`;
     a.dataset.itemId = item.id;
 
     let flags = null;
@@ -80,6 +82,9 @@
     const titleEl = el("div", "card-title", esc(showZh ? zh : item.title));
     if (showZh) titleEl.title = item.title;
     body.appendChild(titleEl);
+    // 检索结果里把原名附在中文名下方，方便确认是哪一部
+    if (showZh && opts.showOriginal)
+      body.appendChild(el("div", "card-sub", esc(item.title)));
 
     const meta = el("div", "card-meta");
     const genres = String(item.genres || "").split(/[| ]/).filter(Boolean).slice(0, 2);
@@ -146,6 +151,15 @@
     }
     loadPopular("");
     bindSearch();
+    // 静态镜像首次搜索要拉两个全量目录，空闲时先预热，点开就能出结果
+    if (window.__STATIC_MIRROR) {
+      const warm = () => {
+        fetch("/data/items_movielens.json").catch(() => {});
+        fetch("/data/items_goodbooks.json").catch(() => {});
+      };
+      if ("requestIdleCallback" in window) requestIdleCallback(warm, { timeout: 2500 });
+      else setTimeout(warm, 1500);
+    }
   }
 
   let currentGenre = "";
@@ -154,6 +168,8 @@
     const h = hint();
     if (h) h.textContent = text;
   }
+  const DEFAULT_HINT = () =>
+    T("search.desc", "输入片名、书名、题材或年份，一个关键词同时检索两个内容库");
 
   async function loadPopular(genre) {
     currentGenre = genre || "";
@@ -161,7 +177,6 @@
     grid.innerHTML = '<div class="loading">' + esc(T("dyn.loading", "加载中…")) + "</div>";
     const q = new URLSearchParams({ dataset: DS, k: 24 });
     if (genre) q.set("genre", genre);
-    setHint(T("search.hint", "输入片名、题材或年份，检索全部条目"));
     try {
       const d = await get("/api/popular?" + q);
       renderGrid(grid, d.items, { showScore: false });
@@ -170,61 +185,124 @@
     }
   }
 
-  /* ---------------- 关键词检索 ---------------- */
+  /* ---------------- 跨库关键词检索：一次查询同时返回电影与图书 ---------------- */
   let searchTimer = null;
+  let searchSeq = 0;
+  const GROUPS = [
+    { ds: "movielens", grid: "#gridMovielens", count: "#countMovielens" },
+    { ds: "goodbooks", grid: "#gridGoodbooks", count: "#countGoodbooks" },
+  ];
+
+  function setSearchMode(on) {
+    const panel = $("#searchResults");
+    const pop = $("#popularSection");
+    const sugg = $("#searchSuggest");
+    if (panel) panel.hidden = !on;
+    if (pop) pop.hidden = on;
+    if (sugg) sugg.hidden = on;
+  }
 
   async function runSearch(q) {
-    const grid = $("#itemGrid");
-    grid.innerHTML = '<div class="loading">' + esc(T("dyn.loading", "加载中…")) + "</div>";
-    setHint(T("search.searching", "检索中…"));
+    const seq = ++searchSeq;
+    setHint(Tf("search.searching", "正在检索「{q}」…", { q }));
     try {
-      const p = new URLSearchParams({ dataset: DS, q, k: 48 });
-      const d = await get("/api/search?" + p);
-      renderGrid(grid, d.items, { showScore: false, noRank: true });
+      const d = await get(`/api/search?dataset=all&k=24&q=${encodeURIComponent(q)}`);
+      if (seq !== searchSeq) return;
+      const groups = d.groups || {};
+      const counts = d.counts || {};
+      GROUPS.forEach((g) => {
+        const items = groups[g.ds] || [];
+        const box = document.querySelector(`.result-group[data-ds="${g.ds}"]`);
+        if (box) box.hidden = !items.length;
+        const cnt = $(g.count);
+        if (cnt) cnt.textContent = counts[g.ds] || items.length;
+        renderGrid($(g.grid), items, {
+          noRank: true, showOriginal: true, dataset: g.ds,
+        });
+      });
+      const total = d.total || 0;
+      const empty = $("#searchEmpty");
+      if (empty) empty.hidden = total > 0;
+      setSearchMode(true);
       setHint(
-        d.total
-          ? T("search.found", "「{q}」找到 {n} 条结果").replace("{q}", q).replace("{n}", d.total)
-          : T("search.none", "「{q}」没有匹配结果，换个关键词试试").replace("{q}", q)
+        total
+          ? Tf("search.foundAll", "「{q}」共 {n} 条：电影 {m} 部 · 图书 {b} 本", {
+              q, n: total, m: counts.movielens || 0, b: counts.goodbooks || 0,
+            })
+          : Tf("search.none", "「{q}」没有匹配结果，换个关键词试试", { q })
       );
+      const u = new URL(location.href);
+      u.searchParams.set("q", q);
+      history.replaceState(null, "", u);
     } catch (e) {
-      grid.innerHTML = '<div class="empty">' + esc(T("dyn.failed", "加载失败")) + "</div>";
-      setHint(T("search.hint", "输入片名、题材或年份，检索全部条目"));
+      if (seq !== searchSeq) return;
+      setHint(T("search.failed", "检索失败，请稍后重试"));
+    }
+  }
+
+  function resetSearch() {
+    searchSeq++;
+    setSearchMode(false);
+    setHint(DEFAULT_HINT());
+    const u = new URL(location.href);
+    if (u.searchParams.has("q")) {
+      u.searchParams.delete("q");
+      history.replaceState(null, "", u);
     }
   }
 
   function bindSearch() {
     const input = $("#searchInput");
     const clear = $("#searchClear");
-    const chips = $("#genreChips");
+    const sugg = $("#searchSuggest");
     if (!input) return;
 
-    const reset = () => {
-      input.value = "";
-      clear.hidden = true;
-      chips.style.display = "";
-      loadPopular(currentGenre);
-    };
-
-    input.addEventListener("input", () => {
-      const q = input.value.trim();
-      clear.hidden = !q;
-      chips.style.display = q ? "none" : "";
+    const apply = (raw) => {
+      const q = raw.trim();
+      if (clear) clear.hidden = !q;
       clearTimeout(searchTimer);
       if (!q) {
-        loadPopular(currentGenre);
+        resetSearch();
         return;
       }
-      searchTimer = setTimeout(() => runSearch(q), 220);
-    });
+      searchTimer = setTimeout(() => runSearch(q), 240);
+    };
 
+    input.addEventListener("input", () => apply(input.value));
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") reset();
+      if (e.key === "Escape") {
+        input.value = "";
+        apply("");
+      } else if (e.key === "Enter") {
+        clearTimeout(searchTimer);
+        const q = input.value.trim();
+        if (q) runSearch(q);
+      }
     });
 
-    clear.addEventListener("click", () => {
-      reset();
-      input.focus();
-    });
+    if (clear)
+      clear.addEventListener("click", () => {
+        input.value = "";
+        apply("");
+        input.focus();
+      });
+
+    if (sugg)
+      sugg.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-q]");
+        if (!b) return;
+        input.value = b.dataset.q;
+        if (clear) clear.hidden = false;
+        runSearch(b.dataset.q);
+      });
+
+    // 支持 /?q=关键词 直接进入检索结果
+    const q0 = (new URLSearchParams(location.search).get("q") || "").trim();
+    if (q0) {
+      input.value = q0;
+      if (clear) clear.hidden = false;
+      runSearch(q0);
+    }
   }
 
   /* ---------------- 个性化推荐 ---------------- */

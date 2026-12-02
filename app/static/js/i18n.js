@@ -36,12 +36,23 @@
     "pipe.4.t": "Online serving",
     "pipe.4.d": "Precomputed offline, millisecond responses",
     "home.popular": "Popular",
+    "home.popularDesc": "Sorted by popularity, filter by genre",
     "chip.all": "All",
-    "search.ph": "Search title, genre or year",
+    "search.eyebrow": "Full catalogue",
+    "search.title": "Search movies & books",
+    "search.desc": "Enter a movie title, book name, genre or year — one keyword searches both catalogues",
+    "search.hot": "Try",
+    "search.ph": "Search movies / books — Chinese titles supported",
+    "search.movies": "Movies",
+    "search.books": "Books",
     "search.hint": "Search the full catalogue by title, genre or year",
-    "search.searching": "Searching…",
-    "search.found": "「{q}」— {n} results",
-    "search.none": "「{q}」— no matches, try another keyword",
+    "search.searching": "Searching for “{q}”…",
+    "search.found": "“{q}” — {n} results",
+    "search.foundAll": "“{q}” — {n} results: {m} movies · {b} books",
+    "search.none": "“{q}” — no matches, try another keyword",
+    "search.allEmpty": "No matches — try another keyword",
+    "search.failed": "Search failed, please retry",
+    "search.note": "Chinese titles cover popular entries; long-tail items keep their original title",
 
     /* 推荐页 */
     "rec.h2": "Personalized Recommendations",
@@ -311,6 +322,8 @@
     // 中文之间不留空格："哈利·波特 与 魔法石" -> "哈利·波特与魔法石"
     out = out.replace(/\s+([\u4e00-\u9fff·])/g, "$1")
              .replace(/([\u4e00-\u9fff·])\s+/g, "$1");
+    // 仍残留英文说明只译出了一半（"爱Bug"这种），宁可直接显示原名
+    if (/[A-Za-z]/.test(out)) return "";
     return (out + tail).trim();
   }
 
@@ -334,6 +347,11 @@
     document.querySelectorAll("[data-i18n-placeholder]").forEach((n) => {
       const v = EN[n.getAttribute("data-i18n-placeholder")];
       if (v != null) n.setAttribute("placeholder", v);
+    });
+    // 检索建议词跟随语言，同时把实际提交的关键词换成英文
+    document.querySelectorAll("#searchSuggest button[data-q-en]").forEach((b) => {
+      b.textContent = b.dataset.qEn;
+      b.dataset.q = b.dataset.qEn;
     });
     updateTitle();
   }

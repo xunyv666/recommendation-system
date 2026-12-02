@@ -67,6 +67,7 @@ def _zh_map(dataset: str) -> dict[str, str]:
 def _item_dict(it: Item) -> dict:
     return {
         "id": it.id,
+        "dataset": it.dataset,
         "title": it.title,
         "title_zh": _zh_map(it.dataset).get(str(it.id), ""),
         "genres": _clean_genres(it.dataset, it.genres),
@@ -179,39 +180,34 @@ _GENRE_ALIAS = {
 }
 
 
-def search_items(dataset: str, query: str, k: int = 48) -> list[dict]:
-    """关键词检索：标题 / 题材 / 年份，中英文输入均可。
-
-    排序按命中位置分档：标题以关键词开头 > 标题包含 > 题材包含，
-    同档内按热度降序，避免搜索"the"时把冷门长尾排到前面。
-    """
-    q = (query or "").strip()
-    if not q:
-        return []
-
-    q = _GENRE_ALIAS.get(q, q)
+def _search_one(dataset: str, raw_q: str, k: int) -> tuple[list[dict], int]:
+    """单库检索，返回（前 k 条, 命中总数）。"""
+    q = _GENRE_ALIAS.get(raw_q, raw_q)
     like = f"%{q}%"
     conds = [Item.title.ilike(like), Item.genres.ilike(like)]
-    # 中文关键词：在译名表里查一遍，命中的 id 一起纳入候选
-    zh_hits = [int(i) for i, t in _zh_map(dataset).items() if q in t]
+    # 中文关键词：译名表里命中的 id 一起纳入候选
+    zh_hits = [int(i) for i, t in _zh_map(dataset).items() if raw_q in t]
     if zh_hits:
         conds.append(Item.id.in_(zh_hits))
     # 四位数字额外按年份精确命中（如 1995）
     if q.isdigit() and 1900 <= int(q) <= 2100:
         conds.append(Item.year == int(q))
 
-    stmt = (
-        select(Item)
-        .where(Item.dataset == dataset, or_(*conds))
-        .limit(600)
-    )
-
+    stmt = select(Item).where(Item.dataset == dataset, or_(*conds)).limit(800)
+    total = db.session.scalar(
+        select(func.count()).select_from(Item).where(Item.dataset == dataset, or_(*conds))
+    ) or 0
     ql = q.lower()
 
     def rank(it: Item) -> tuple[int, float]:
         t = (it.title or "").lower()
-        if t.startswith(ql):
+        tz = _zh_map(dataset).get(str(it.id), "")
+        if tz.startswith(raw_q):
             tier = 0
+        elif t.startswith(ql):
+            tier = 0
+        elif raw_q in tz:
+            tier = 1
         elif ql in t:
             tier = 1
         elif ql in (it.genres or "").lower():
@@ -220,8 +216,47 @@ def search_items(dataset: str, query: str, k: int = 48) -> list[dict]:
             tier = 3
         return (tier, -(it.popularity or 0))
 
-    items = sorted(db.session.scalars(stmt).all(), key=rank)[:k]
-    return [_item_dict(it) for it in items]
+    rows = sorted(db.session.scalars(stmt).all(), key=rank)
+    return [_item_dict(it) for it in rows[:k]], total
+
+
+def search_items(dataset: str, query: str, k: int = 48) -> list[dict]:
+    """关键词检索：标题 / 题材 / 年份，中英文输入均可。
+
+    排序按命中位置分档：标题以关键词开头 > 标题包含 > 题材包含，
+    同档内按热度降序，避免搜索"the"时把冷门长条排到前面。
+    dataset 传 "all" 时同时检索电影库与图书库。
+    """
+    q = (query or "").strip()
+    if not q:
+        return []
+
+    ds_list = ("movielens", "goodbooks") if dataset in ("all", "", None) else (dataset,)
+    out: list[dict] = []
+    for ds in ds_list:
+        items, _ = _search_one(ds, q, k if len(ds_list) == 1 else max(12, k // 2))
+        out.extend(items)
+    return out
+
+
+def search_grouped(query: str, k: int = 48) -> dict:
+    """跨库检索：按数据集分组返回，带各库命中总数。"""
+    q = (query or "").strip()
+    if not q:
+        return {"query": "", "total": 0, "counts": {}, "groups": {}}
+
+    groups: dict[str, list[dict]] = {}
+    counts: dict[str, int] = {}
+    for ds in ("movielens", "goodbooks"):
+        items, n = _search_one(ds, q, k)
+        groups[ds] = items
+        counts[ds] = n
+    return {
+        "query": q,
+        "total": sum(counts.values()),
+        "counts": counts,
+        "groups": groups,
+    }
 
 
 def similar_items(item_id: int, dataset: str, k: int = 12) -> list[dict]:

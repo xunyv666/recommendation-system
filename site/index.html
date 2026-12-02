@@ -54,22 +54,58 @@
       </ol>
     </div>
   </div>
-</section>
-
-<section class="section">
-  <div class="section-head">
-    <div>
-      <h2 data-i18n="home.popular">热门内容</h2>
-      <p class="muted" id="searchHint" data-i18n="search.hint">输入片名、题材或年份，检索全部条目</p>
+  <div class="hero-search">
+  <div class="search-hero">
+    <div class="search-copy">
+      <span class="eyebrow" data-i18n="search.eyebrow">全库检索</span>
+      <h2 data-i18n="search.title">搜索电影与图书</h2>
+      <p class="muted" id="searchHint" data-i18n="search.desc">输入片名、书名、题材或年份，一个关键词同时检索两个内容库</p>
     </div>
-    <div class="search-box">
-      <svg class="search-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+    <div class="search-box search-box-lg">
+      <svg class="search-icon" viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
         <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
         <path d="M12.8 12.8L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
       </svg>
       <input id="searchInput" type="search" autocomplete="off" spellcheck="false"
-             data-i18n-placeholder="search.ph" placeholder="搜索片名 / 题材 / 年份">
+             data-i18n-placeholder="search.ph" placeholder="搜索电影 / 图书，支持中文名">
       <button id="searchClear" class="search-clear" type="button" aria-label="Clear" hidden>&times;</button>
+    </div>
+    <div class="search-sugg" id="searchSuggest">
+      <span class="sugg-label" data-i18n="search.hot">试试</span>
+      <button type="button" data-q="肖申克" data-q-en="Shawshank">肖申克</button>
+      <button type="button" data-q="教父" data-q-en="Godfather">教父</button>
+      <button type="button" data-q="哈利" data-q-en="Harry">哈利</button>
+      <button type="button" data-q="科幻" data-q-en="sci-fi">科幻</button>
+      <button type="button" data-q="1995">1995</button>
+    </div>
+    <p class="search-note" data-i18n="search.note">中文名覆盖热门条目，长尾条目保留原名显示</p>
+  </div>
+  </div>
+</section>
+
+<section class="section" id="searchResults" hidden>
+  <div class="search-results">
+    <div class="result-group" data-ds="movielens" hidden>
+      <div class="result-head">
+        <h3><span data-i18n="search.movies">电影</span><em class="cnt" id="countMovielens">0</em></h3>
+      </div>
+      <div class="grid" id="gridMovielens"></div>
+    </div>
+    <div class="result-group" data-ds="goodbooks" hidden>
+      <div class="result-head">
+        <h3><span data-i18n="search.books">图书</span><em class="cnt" id="countGoodbooks">0</em></h3>
+      </div>
+      <div class="grid" id="gridGoodbooks"></div>
+    </div>
+    <div class="empty" id="searchEmpty" hidden data-i18n="search.allEmpty">没有找到匹配的内容，换个关键词试试</div>
+  </div>
+</section>
+
+<section class="section" id="popularSection">
+  <div class="section-head">
+    <div>
+      <h2 data-i18n="home.popular">热门内容</h2>
+      <p class="muted" data-i18n="home.popularDesc">按热度排序，可切换题材筛选</p>
     </div>
   </div>
   <div class="chips" id="genreChips">
