@@ -74,8 +74,8 @@
 .kv-table td{color:#344054}
 .link{color:var(--accent);font-size:13px;cursor:pointer}
 .link:hover{text-decoration:underline}
-.tag{display:inline-block;padding:2px 8px;border-radius:6px;background:rgba(91,140,255,.10);
-  border:1px solid rgba(91,140,255,.20);color:#2f5fd0;font-size:11px;white-space:nowrap}
+.tag{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--green-soft);
+  border:1px solid var(--green-line);color:var(--green-dark);font-size:11px;font-weight:600;white-space:nowrap}
 
 /* ---------- 筛选 / 翻页 ---------- */
 .admin-filter{display:flex;gap:10px;align-items:center;margin-bottom:16px}
@@ -85,7 +85,7 @@
 .admin-filter input[type=text]{min-width:280px}
 .admin-filter input:focus,.admin-filter select:focus,.zh-form input:focus{
   border-color:var(--accent)}
-.btn.sm{padding:7px 13px;font-size:12.5px;border-radius:9px}
+.btn.sm{padding:7px 14px;font-size:12.5px;border-radius:999px}
 .btn.disabled{opacity:.4;pointer-events:none}
 .ds-tabs{display:flex;gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);
   border-radius:10px;width:max-content;margin-bottom:16px}
