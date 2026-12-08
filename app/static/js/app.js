@@ -217,7 +217,7 @@
         const cnt = $(g.count);
         if (cnt) cnt.textContent = counts[g.ds] || items.length;
         renderGrid($(g.grid), items, {
-          noRank: true, showOriginal: true, dataset: g.ds,
+          noRank: true, dataset: g.ds,
         });
       });
       const total = d.total || 0;

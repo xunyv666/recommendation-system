@@ -20,7 +20,7 @@
     "health.checking": "Checking service status…",
 
     /* 首页 */
-    "home.h1": "Picking what each user<br><em>actually wants to watch</em>",
+    "home.h1": "Movie & Book Recommender System",
     "home.cta1": "Try personalized recommendations",
     "home.cta2": "Compare algorithms",
     "stat.items": "Items",
